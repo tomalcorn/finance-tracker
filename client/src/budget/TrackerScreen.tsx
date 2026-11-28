@@ -20,6 +20,7 @@ import {
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { LoadStatus } from '@/components/LoadStatus';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { Sheet, useSheet } from '@/components/Sheet';
@@ -83,22 +84,20 @@ export function TrackerScreen({ ownership }: TrackerScreenProps) {
   const sheet = useSheet<SheetTarget>();
 
   const tracker = categories.data?.find((category) => category.id === id);
-  if (categories.error || !tracker) {
+  if (categories.status !== 'success' || !tracker) {
     return (
       <Screen title="Budget" back>
-        <AppText tone={categories.error ? 'negative' : 'muted'}>
-          {categories.error
-            ? `Could not load this tracker: ${categories.error.message}`
-            : categories.isPending
-              ? 'Loading…'
-              : 'This tracker no longer exists.'}
-        </AppText>
+        {categories.status === 'success' ? (
+          <AppText tone="muted">This tracker no longer exists.</AppText>
+        ) : (
+          <LoadStatus load={categories} what="this tracker" />
+        )}
       </Screen>
     );
   }
 
   const pots = holdsPots(tracker);
-  const subcategories = childrenOf(categories.data ?? [], tracker.id);
+  const subcategories = childrenOf(categories.data, tracker.id);
   const adds = takesSubcategories(tracker);
   const allocated = subcategories.reduce((total, category) => total + category.budget, 0);
   // Each pot's plan still to bank this month, once the payments are in to tell what is banked.

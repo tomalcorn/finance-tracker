@@ -6,6 +6,7 @@ import { Figure, Figures } from '@/budget/Figures';
 import { AppText } from '@/components/AppText';
 import { Card } from '@/components/Card';
 import { interactiveBackground } from '@/components/interaction';
+import { LoadStatus } from '@/components/LoadStatus';
 import { Screen } from '@/components/Screen';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Sheet, useSheet } from '@/components/Sheet';
@@ -13,7 +14,7 @@ import { TextField } from '@/components/TextField';
 import { useToast } from '@/components/Toast';
 import { today, type OwnershipType } from '@/domain/entities';
 import type { PaymentView } from '@/domain/readModels';
-import { useRepositories, useRows } from '@/hooks/repositories';
+import { useAllRows, useRepositories, useRows } from '@/hooks/repositories';
 import { messageOf } from '@/hooks/submit';
 import { categoryOptions, nameOptions } from '@/lookups';
 import { CategoryGroup } from '@/payments/CategoryGroup';
@@ -75,9 +76,12 @@ export function PaymentsScreen({ ownership }: PaymentsScreenProps) {
   const repositories = useRepositories();
   const paymentsRepository = repositories.payments(ownership);
   const payments = useRows(paymentsRepository);
-  const bankAccounts = useRows(repositories.bankAccounts(ownership));
-  const categories = useRows(repositories.categories(ownership));
-  const incomeSources = useRows(repositories.incomeSources(ownership));
+  const lookups = useAllRows(
+    repositories.bankAccounts(ownership),
+    repositories.categories(ownership),
+    repositories.incomeSources(ownership),
+  );
+  const [bankAccounts, categories, incomeSources] = lookups.data ?? [[], [], []];
   const [month, setMonth] = useState(() => monthOf(today()));
   const [layout, setLayout] = useState<Layout>('days');
   const [kind, setKind] = useState<PaymentKind>('all');
@@ -93,9 +97,9 @@ export function PaymentsScreen({ ownership }: PaymentsScreenProps) {
     (payment, error) => notify(`Could not update ${payment.name}: ${messageOf(error)}`),
   );
 
-  const bankAccountOptions = nameOptions(bankAccounts.data ?? []);
-  const categoryChoices = categoryOptions(categories.data ?? []);
-  const incomeSourceOptions = nameOptions(incomeSources.data ?? []);
+  const bankAccountOptions = nameOptions(bankAccounts);
+  const categoryChoices = categoryOptions(categories);
+  const incomeSourceOptions = nameOptions(incomeSources);
   const labels = new Map(
     [...bankAccountOptions, ...categoryChoices, ...incomeSourceOptions].map((option) => [
       option.value,
@@ -175,7 +179,6 @@ export function PaymentsScreen({ ownership }: PaymentsScreenProps) {
     notify(`${payment.name} deleted`);
   }
 
-  const lookupError = bankAccounts.error ?? categories.error ?? incomeSources.error;
   const searching = search.trim() !== '' || (!byCategories && kind !== 'all');
 
   return (
@@ -228,13 +231,9 @@ export function PaymentsScreen({ ownership }: PaymentsScreenProps) {
         </View>
         <SearchSuggestions suggestions={suggestions} onChoose={chooseSuggestion} />
 
-        {lookupError ? (
-          <AppText tone="negative">Could not load the names: {lookupError.message}</AppText>
-        ) : null}
-        {payments.error ? (
-          <AppText tone="negative">Could not load your payments: {payments.error.message}</AppText>
-        ) : payments.isPending ? (
-          <AppText tone="muted">Loading…</AppText>
+        {lookups.error ? <LoadStatus load={lookups} what="the names" /> : null}
+        {payments.status !== 'success' ? (
+          <LoadStatus load={payments} what="your payments" />
         ) : shown.length === 0 ? (
           <Card>
             <AppText tone="muted">
@@ -270,7 +269,7 @@ export function PaymentsScreen({ ownership }: PaymentsScreenProps) {
             <Card
               key={day.date}
               title={`${formatDay(day.date)} · ${formatAmount(day.net)}`}
-              titleDetail={closingBalances(day, bankAccounts.data ?? [], all)
+              titleDetail={closingBalances(day, bankAccounts, all)
                 .map(({ name, balance }) => `${name} ${formatAmount(balance)}`)
                 .join(' · ')}
               list

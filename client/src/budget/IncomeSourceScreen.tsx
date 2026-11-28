@@ -17,6 +17,7 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ListRow } from '@/components/ListRow';
+import { LoadStatus } from '@/components/LoadStatus';
 import { Screen } from '@/components/Screen';
 import { Sheet } from '@/components/Sheet';
 import { today, type OwnershipType } from '@/domain/entities';
@@ -41,16 +42,14 @@ export function IncomeSourceScreen({ ownership }: IncomeSourceScreenProps) {
   const closeEdit = useCallback(() => setEditOpen(false), []);
 
   const source = sources.data?.find((row) => row.id === id);
-  if (sources.error || !source) {
+  if (sources.status !== 'success' || !source) {
     return (
       <Screen title="Income" back>
-        <AppText tone={sources.error ? 'negative' : 'muted'}>
-          {sources.error
-            ? `Could not load this income source: ${sources.error.message}`
-            : sources.isPending
-              ? 'Loading…'
-              : 'This income source no longer exists.'}
-        </AppText>
+        {sources.status === 'success' ? (
+          <AppText tone="muted">This income source no longer exists.</AppText>
+        ) : (
+          <LoadStatus load={sources} what="this income source" />
+        )}
       </Screen>
     );
   }
@@ -98,14 +97,8 @@ export function IncomeSourceScreen({ ownership }: IncomeSourceScreenProps) {
         </Card>
 
         <Card title={`Payments in ${month}`} list>
-          {payments.error ? (
-            <AppText tone="negative" style={styles.message}>
-              Could not load the payments: {payments.error.message}
-            </AppText>
-          ) : payments.isPending ? (
-            <AppText tone="muted" style={styles.message}>
-              Loading…
-            </AppText>
+          {payments.status !== 'success' ? (
+            <LoadStatus load={payments} what="the payments" style={styles.message} />
           ) : counted.length === 0 ? (
             <AppText tone="muted" style={styles.message}>
               Nothing came in from it in {month}.

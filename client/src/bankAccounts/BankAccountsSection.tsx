@@ -10,6 +10,7 @@ import { BankAccountTile, BankAccountTileSpacer } from '@/bankAccounts/BankAccou
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card, CardHeading } from '@/components/Card';
+import { LoadStatus } from '@/components/LoadStatus';
 import { Sheet } from '@/components/Sheet';
 import { today, type OwnershipType } from '@/domain/entities';
 import { useRepositories, useRows } from '@/hooks/repositories';
@@ -58,10 +59,8 @@ export function BankAccountsSection({ ownership, onNotify }: BankAccountsSection
 
   return (
     <View style={styles.section}>
-      {accounts.error ? (
-        <AppText tone="negative">Could not load your accounts: {accounts.error.message}</AppText>
-      ) : accounts.isPending ? (
-        <AppText tone="muted">Loading…</AppText>
+      {accounts.status !== 'success' ? (
+        <LoadStatus load={accounts} what="your accounts" />
       ) : rows.length === 0 ? (
         <Card title="Bank accounts">
           <AppText tone="muted">No bank accounts yet. Add one to track its balance.</AppText>
@@ -87,9 +86,7 @@ export function BankAccountsSection({ ownership, onNotify }: BankAccountsSection
             ))}
             {rows.length % 2 === 1 ? <BankAccountTileSpacer /> : null}
           </View>
-          {payments.error ? (
-            <AppText tone="negative">Could not load the trends: {payments.error.message}</AppText>
-          ) : null}
+          {payments.error ? <LoadStatus load={payments} what="the trends" /> : null}
         </>
       )}
 

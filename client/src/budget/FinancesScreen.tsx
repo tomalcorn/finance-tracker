@@ -8,10 +8,11 @@ import { nearlySpent, roots, totalIncome, trackerIcon } from '@/budget/trackers'
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { LoadStatus } from '@/components/LoadStatus';
 import { Screen } from '@/components/Screen';
 import { useToast } from '@/components/Toast';
 import { today, type OwnershipType } from '@/domain/entities';
-import { useRepositories, useRows, useWorkspaceSetup } from '@/hooks/repositories';
+import { useAllRows, useRepositories, useRows, useWorkspaceSetup } from '@/hooks/repositories';
 import { filterPayments, monthOf, totals, uncheckedDays } from '@/payments/paymentList';
 import { isContribution, monthlyTotal, statusOf } from '@/subscriptions/subscriptionList';
 import { SummarySection } from '@/summary/SummarySection';
@@ -38,12 +39,8 @@ export function FinancesScreen({ ownership }: FinancesScreenProps) {
       <Screen title={TITLES[ownership]}>
         {ownership === 'personal' ? (
           <Overview ownership="personal" onNotify={notify} />
-        ) : jointAccounts.error ? (
-          <AppText tone="negative">
-            Could not load your joint account: {jointAccounts.error.message}
-          </AppText>
-        ) : jointAccounts.isPending ? (
-          <AppText tone="muted">Loading…</AppText>
+        ) : jointAccounts.status !== 'success' ? (
+          <LoadStatus load={jointAccounts} what="your joint account" />
         ) : account ? (
           <>
             <AppText tone="muted">Shared account · {account.name}</AppText>
@@ -79,19 +76,17 @@ function Overview({
   const repositories = useRepositories();
   const router = useRouter();
   const colourOf = useTrackerColour();
-  const categories = useRows(repositories.categories(ownership));
-  const incomeSources = useRows(repositories.incomeSources(ownership));
+  const rows = useAllRows(
+    repositories.categories(ownership),
+    repositories.incomeSources(ownership),
+  );
   const setup = useWorkspaceSetup(ownership);
 
-  if (categories.error || incomeSources.error) {
-    const error = categories.error ?? incomeSources.error;
-    return <AppText tone="negative">Could not load your budget: {error?.message}</AppText>;
-  }
-  if (!categories.data || !incomeSources.data) return <AppText tone="muted">Loading…</AppText>;
-
-  const trackers = roots(categories.data);
-  const income = totalIncome(incomeSources.data);
-  const lastMonth = incomeSources.data[0]?.income_roll_up_period === 'previous_month';
+  if (rows.status !== 'success') return <LoadStatus load={rows} what="your budget" />;
+  const [categories, incomeSources] = rows.data;
+  const trackers = roots(categories);
+  const income = totalIncome(incomeSources);
+  const lastMonth = incomeSources[0]?.income_roll_up_period === 'previous_month';
 
   function openPayments() {
     router.push(ownership === 'personal' ? '/personal/payments' : '/joint/payments');
@@ -167,10 +162,8 @@ function PaymentsCard({ ownership, onPress }: FinancesScreenProps & { onPress: (
 
   return (
     <Card title="Payments" label="Payments" onPress={onPress}>
-      {payments.error ? (
-        <AppText tone="negative">Could not load your payments: {payments.error.message}</AppText>
-      ) : payments.isPending ? (
-        <AppText tone="muted">Loading…</AppText>
+      {payments.status !== 'success' ? (
+        <LoadStatus load={payments} what="your payments" />
       ) : (
         <>
           <AppText variant="heading">
@@ -198,12 +191,8 @@ function SubscriptionsCard({ ownership, onPress }: FinancesScreenProps & { onPre
 
   return (
     <Card title="Subscriptions" label="Subscriptions" onPress={onPress}>
-      {subscriptions.error ? (
-        <AppText tone="negative">
-          Could not load your subscriptions: {subscriptions.error.message}
-        </AppText>
-      ) : subscriptions.isPending ? (
-        <AppText tone="muted">Loading…</AppText>
+      {subscriptions.status !== 'success' ? (
+        <LoadStatus load={subscriptions} what="your subscriptions" />
       ) : (
         <AppText variant="heading">
           {formatAmount(monthlyTotal(rows, now))}{' '}

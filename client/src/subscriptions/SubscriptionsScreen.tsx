@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { LoadStatus } from '@/components/LoadStatus';
 import { Screen } from '@/components/Screen';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Sheet, useSheet } from '@/components/Sheet';
@@ -136,12 +137,8 @@ export function SubscriptionsScreen({ ownership }: SubscriptionsScreenProps) {
           <SegmentedControl label="Show" value={tab} options={TABS} onChange={setTab} />
         ) : null}
 
-        {subscriptions.error ? (
-          <AppText tone="negative">
-            Could not load your subscriptions: {subscriptions.error.message}
-          </AppText>
-        ) : subscriptions.isPending ? (
-          <AppText tone="muted">Loading…</AppText>
+        {subscriptions.status !== 'success' ? (
+          <LoadStatus load={subscriptions} what="your subscriptions" />
         ) : shown.length === 0 ? (
           <Card>
             <AppText tone="muted">

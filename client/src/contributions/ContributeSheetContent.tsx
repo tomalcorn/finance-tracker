@@ -1,7 +1,7 @@
-import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { LoadStatus } from '@/components/LoadStatus';
 import { ContributeForm } from '@/contributions/ContributeForm';
-import { useRepositories, useRows } from '@/hooks/repositories';
+import { useAllRows, useRepositories } from '@/hooks/repositories';
 import { nameOptions } from '@/lookups';
 import type { Contribution } from '@/ports/repositories';
 
@@ -13,27 +13,26 @@ type ContributeSheetContentProps = {
 /** The contribution form, once both halves' accounts and the joint income sources have loaded. */
 export function ContributeSheetContent({ onContribute, onCancel }: ContributeSheetContentProps) {
   const repositories = useRepositories();
-  const personalAccounts = useRows(repositories.bankAccounts('personal'));
-  const jointAccounts = useRows(repositories.bankAccounts('joint'));
-  const incomeSources = useRows(repositories.incomeSources('joint'));
+  const rows = useAllRows(
+    repositories.bankAccounts('personal'),
+    repositories.bankAccounts('joint'),
+    repositories.incomeSources('joint'),
+  );
 
-  const error = personalAccounts.error ?? jointAccounts.error ?? incomeSources.error;
-  if (error) {
+  if (rows.status !== 'success') {
     return (
       <>
-        <AppText tone="negative">Could not load your accounts: {error.message}</AppText>
-        <Button title="Close" variant="plain" onPress={onCancel} />
+        <LoadStatus load={rows} what="your accounts" />
+        {rows.error ? <Button title="Close" variant="plain" onPress={onCancel} /> : null}
       </>
     );
   }
-  if (!personalAccounts.data || !jointAccounts.data || !incomeSources.data) {
-    return <AppText tone="muted">Loading…</AppText>;
-  }
+  const [personalAccounts, jointAccounts, incomeSources] = rows.data;
   return (
     <ContributeForm
-      personalAccounts={nameOptions(personalAccounts.data)}
-      jointAccounts={nameOptions(jointAccounts.data)}
-      incomeSources={nameOptions(incomeSources.data)}
+      personalAccounts={nameOptions(personalAccounts)}
+      jointAccounts={nameOptions(jointAccounts)}
+      incomeSources={nameOptions(incomeSources)}
       onContribute={onContribute}
       onCancel={onCancel}
     />

@@ -4,10 +4,11 @@ import { StyleSheet, View } from 'react-native';
 import { Amount } from '@/components/Amount';
 import { AppText } from '@/components/AppText';
 import { Card, CardHeading } from '@/components/Card';
+import { LoadStatus } from '@/components/LoadStatus';
 import { SparkBars } from '@/components/SparkBars';
 import { Sparkline } from '@/components/Sparkline';
 import { today, type OwnershipType } from '@/domain/entities';
-import { useRepositories, useRows } from '@/hooks/repositories';
+import { useAllRows, useRepositories } from '@/hooks/repositories';
 import {
   describeBudget,
   describeSpentChange,
@@ -24,20 +25,15 @@ type SummarySectionProps = { ownership: OwnershipType };
 /** One half's headline figures, loaded from its accounts, categories and payments. */
 export function SummarySection({ ownership }: SummarySectionProps) {
   const repositories = useRepositories();
-  const accounts = useRows(repositories.bankAccounts(ownership));
-  const categories = useRows(repositories.categories(ownership));
-  const payments = useRows(repositories.payments(ownership));
-
-  const error = accounts.error ?? categories.error ?? payments.error;
-  if (error) {
-    return <AppText tone="negative">Could not load your summary: {error.message}</AppText>;
-  }
-  if (!accounts.data || !categories.data || !payments.data) {
-    return <AppText tone="muted">Loading…</AppText>;
-  }
-  return (
-    <SummaryTiles summary={summarise(accounts.data, categories.data, payments.data, today())} />
+  const rows = useAllRows(
+    repositories.bankAccounts(ownership),
+    repositories.categories(ownership),
+    repositories.payments(ownership),
   );
+
+  if (rows.status !== 'success') return <LoadStatus load={rows} what="your summary" />;
+  const [accounts, categories, payments] = rows.data;
+  return <SummaryTiles summary={summarise(accounts, categories, payments, today())} />;
 }
 
 type TileProps = {

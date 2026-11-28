@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { LoadStatus } from '@/components/LoadStatus';
 import { Screen } from '@/components/Screen';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Sheet, useSheet } from '@/components/Sheet';
@@ -142,12 +143,8 @@ export default function QuickExpensesScreen() {
             : 'Tap to log an expense. Hold to edit the button.'}
         </AppText>
 
-        {buttons.error ? (
-          <AppText tone="negative">
-            Could not load your quick buttons: {buttons.error.message}
-          </AppText>
-        ) : buttons.isPending ? (
-          <AppText tone="muted">Loading…</AppText>
+        {buttons.status !== 'success' ? (
+          <LoadStatus load={buttons} what="your quick buttons" />
         ) : shown.length === 0 ? (
           <View style={styles.empty}>
             <AppText variant="heading">No quick buttons yet</AppText>
