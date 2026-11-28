@@ -81,15 +81,13 @@ export function CategoryScreen({ ownership }: CategoryScreenProps) {
 
   async function saveField(field: 'budget' | 'cost' | 'starting_balance', amount: number) {
     if (!category) return;
-    await categoriesRepository.save(
-      await categoriesRepository.build([{ ...category, [field]: amount }]),
-    );
+    await categoriesRepository.put([{ ...category, [field]: amount }]);
   }
 
   async function save(draft: CategoryDraft) {
     if (!category || !root) return;
     const row = categoryDraftRow(draft, root, pot, category);
-    await categoriesRepository.save(await categoriesRepository.build([row]));
+    await categoriesRepository.put([row]);
     closeEdit();
   }
 

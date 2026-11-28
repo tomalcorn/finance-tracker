@@ -92,7 +92,7 @@ export function PaymentsScreen({ ownership }: PaymentsScreenProps) {
   const { notify } = useToast();
   const checks = useOptimisticChecks(
     async (payment, checked) => {
-      await paymentsRepository.save(await paymentsRepository.build([{ ...payment, checked }]));
+      await paymentsRepository.put([{ ...payment, checked }]);
     },
     (payment, error) => notify(`Could not update ${payment.name}: ${messageOf(error)}`),
   );
@@ -165,7 +165,7 @@ export function PaymentsScreen({ ownership }: PaymentsScreenProps) {
   async function save(draft: PaymentDraft) {
     const editing = sheet.target?.payment ?? null;
     const row = paymentRow(draft, editing);
-    await paymentsRepository.save(await paymentsRepository.build([row]));
+    await paymentsRepository.put([row]);
     sheet.close();
     setMonth(monthOf(draft.date));
     if (!editing) notify(`${draft.name.trim()} added`);

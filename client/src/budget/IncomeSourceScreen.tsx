@@ -66,7 +66,7 @@ export function IncomeSourceScreen({ ownership }: IncomeSourceScreenProps) {
 
   async function save(draft: IncomeSourceDraft) {
     if (!source) return;
-    await sourcesRepository.save(await sourcesRepository.build([incomeSourceRow(draft, source)]));
+    await sourcesRepository.put([incomeSourceRow(draft, source)]);
     closeEdit();
   }
 

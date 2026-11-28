@@ -47,7 +47,7 @@ export function AllocationScreen({ ownership }: AllocationScreenProps) {
     saving,
     failure,
   } = useSubmit(async (rows: RawRow[]) => {
-    await categoriesRepository.save(await categoriesRepository.build(rows));
+    await categoriesRepository.put(rows);
     setEdits({});
     notify('Budgets saved');
   });
@@ -82,7 +82,7 @@ export function AllocationScreen({ ownership }: AllocationScreenProps) {
   }
 
   async function saveSource(draft: IncomeSourceDraft) {
-    await sourcesRepository.save(await sourcesRepository.build([incomeSourceRow(draft, null)]));
+    await sourcesRepository.put([incomeSourceRow(draft, null)]);
     sourceSheet.close();
     notify(`${draft.name.trim()} added`);
   }

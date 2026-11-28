@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 
 import type { OwnershipType } from '@/domain/entities';
 import { MissingProviderError } from '@/hooks/MissingProviderError';
+import type { Commands } from '@/ports/commands';
 import type { Repositories } from '@/ports/repositories';
 import type { Repository } from '@/ports/repository';
 
@@ -22,6 +23,22 @@ export function useRepositories(): Repositories {
   return repositories;
 }
 
+/** Holds the signed-in user's commands. Filled in by composition's `DataProvider`. */
+export const CommandsContext = createContext<Commands | null>(null);
+
+/**
+ * The signed-in user's commands.
+ *
+ * @throws {MissingProviderError} when called outside a `DataProvider`.
+ */
+export function useCommands(): Commands {
+  const commands = useContext(CommandsContext);
+  if (!commands) {
+    throw new MissingProviderError('useCommands', 'DataProvider');
+  }
+  return commands;
+}
+
 /** How long a reconciliation or setup holds, rechecked when the app next comes back into focus after. */
 const RECONCILED_FOR_MS = 60 * 60 * 1000;
 
@@ -29,12 +46,12 @@ const RECONCILED_FOR_MS = 60 * 60 * 1000;
  * Reconcile both halves' subscriptions, at most once an hour however many screens ask. Without a
  * joint account the joint half has nothing to do.
  */
-function reconciliationOptions(repositories: Repositories) {
+function reconciliationOptions(userId: string, commands: Commands) {
   return {
-    queryKey: [repositories.userId, 'reconciliation'],
+    queryKey: [userId, 'reconciliation'],
     queryFn: async () => {
-      await repositories.reconcileSubscriptions('personal');
-      await repositories.reconcileSubscriptions('joint');
+      await commands.reconcileSubscriptions('personal');
+      await commands.reconcileSubscriptions('joint');
       return null;
     },
     staleTime: RECONCILED_FOR_MS,
@@ -45,11 +62,11 @@ function reconciliationOptions(repositories: Repositories) {
  * Set up one half's workspace, at most once an hour however many screens ask. Each half has its own
  * query, so a failure on the joint side can't block the personal one.
  */
-function workspaceSetupOptions(repositories: Repositories, ownership: OwnershipType) {
+function workspaceSetupOptions(userId: string, commands: Commands, ownership: OwnershipType) {
   return {
-    queryKey: [repositories.userId, 'workspaceSetup', ownership],
+    queryKey: [userId, 'workspaceSetup', ownership],
     queryFn: async () => {
-      await repositories.initialiseWorkspace(ownership);
+      await commands.initialiseWorkspace(ownership);
       return null;
     },
     staleTime: RECONCILED_FOR_MS,
@@ -58,24 +75,28 @@ function workspaceSetupOptions(repositories: Repositories, ownership: OwnershipT
 
 /** The outcome of setting up one half's workspace, for a screen to show if it failed. */
 export function useWorkspaceSetup(ownership: OwnershipType): UseQueryResult<null> {
-  return useQuery(workspaceSetupOptions(useRepositories(), ownership));
+  return useQuery(workspaceSetupOptions(useRepositories().userId, useCommands(), ownership));
 }
 
 /** Keep both halves set up, without re-rendering when that finishes. */
 export function useKeepWorkspaceSetUp(): void {
-  const repositories = useRepositories();
-  useQuery({ ...workspaceSetupOptions(repositories, 'personal'), notifyOnChangeProps: [] });
-  useQuery({ ...workspaceSetupOptions(repositories, 'joint'), notifyOnChangeProps: [] });
+  const { userId } = useRepositories();
+  const commands = useCommands();
+  useQuery({ ...workspaceSetupOptions(userId, commands, 'personal'), notifyOnChangeProps: [] });
+  useQuery({ ...workspaceSetupOptions(userId, commands, 'joint'), notifyOnChangeProps: [] });
 }
 
 /** The outcome of reconciling subscriptions, for a screen to show if it failed. */
 export function useReconciliation(): UseQueryResult<null> {
-  return useQuery(reconciliationOptions(useRepositories()));
+  return useQuery(reconciliationOptions(useRepositories().userId, useCommands()));
 }
 
 /** Keep subscriptions reconciled, without re-rendering when that finishes. */
 export function useKeepReconciled(): void {
-  useQuery({ ...reconciliationOptions(useRepositories()), notifyOnChangeProps: [] });
+  useQuery({
+    ...reconciliationOptions(useRepositories().userId, useCommands()),
+    notifyOnChangeProps: [],
+  });
 }
 
 /** What rows are read from: any repository. */

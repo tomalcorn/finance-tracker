@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import type { AuthClient } from '@/auth/authClient';
 import type { Services } from '@/composition/createServices';
 import { ServicesFactoryProvider } from '@/composition/ServicesProvider';
-import { createRepositories } from '@/data/repositories';
+import { createUserData } from '@/data/repositories';
 import { GUIDES } from '@/docs/guides';
 
 const APP_DIR = './src/app';
@@ -18,8 +18,8 @@ const SIGNED_IN_AUTH: AuthClient = {
   logout: async () => {},
 };
 
-function emptyRepositories(userId: string) {
-  return createRepositories({
+function emptyUserData(userId: string) {
+  return createUserData({
     userId,
     gateway: {
       select: async () => [],
@@ -35,7 +35,7 @@ function renderAt(initialUrl: string) {
   const create = (): Services => ({
     auth: SIGNED_IN_AUTH,
     queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-    repositories: emptyRepositories,
+    userData: emptyUserData,
   });
   return renderRouter(APP_DIR, {
     initialUrl,

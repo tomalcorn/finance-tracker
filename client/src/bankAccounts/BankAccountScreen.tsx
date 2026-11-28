@@ -54,7 +54,7 @@ export function BankAccountScreen({ ownership }: BankAccountScreenProps) {
 
   async function save(draft: BankAccountDraft) {
     const row = bankAccountRow(draft, current);
-    await accountsRepository.save(await accountsRepository.build([row]));
+    await accountsRepository.put([row]);
     notify('Saved');
   }
 

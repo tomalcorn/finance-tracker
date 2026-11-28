@@ -7,7 +7,7 @@ import { queryCache } from '@/composition/queryCache';
 import type { Services } from '@/composition/createServices';
 import { ServicesFactoryProvider } from '@/composition/ServicesProvider';
 import type { StoredRow, TableGateway } from '@/data/gateway';
-import { createRepositories } from '@/data/repositories';
+import { createUserData } from '@/data/repositories';
 
 const APP_DIR = './src/app';
 const USER_ID = 'auth0|test';
@@ -88,7 +88,7 @@ function renderQuickExpenses() {
     return {
       auth: SIGNED_IN_AUTH,
       queryClient,
-      repositories: (userId) => createRepositories({ userId, gateway, cache }),
+      userData: (userId) => createUserData({ userId, gateway, cache }),
     };
   };
   return renderRouter(APP_DIR, {

@@ -29,7 +29,7 @@ export function IncomeMonthSetting({ ownership, onSaved }: IncomeMonthSettingPro
   const stored = row?.income_roll_up_period ?? 'current_month';
   const [chosen, setChosen] = useState<IncomeRollUpPeriod | null>(null);
   const { submit, saving, failure } = useSubmit(async (period: IncomeRollUpPeriod) => {
-    await repository.save(await repository.build([{ ...row, income_roll_up_period: period }]));
+    await repository.put([{ ...row, income_roll_up_period: period }]);
     const label = PERIODS.find((option) => option.value === period)?.label.toLowerCase();
     onSaved(`${HALF_NAMES[ownership]} income now rolls up over ${label}.`);
   });

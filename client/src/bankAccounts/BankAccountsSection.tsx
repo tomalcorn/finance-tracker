@@ -52,7 +52,7 @@ export function BankAccountsSection({ ownership, onNotify }: BankAccountsSection
 
   async function add(draft: BankAccountDraft) {
     const row = bankAccountRow(draft, null);
-    await accountsRepository.save(await accountsRepository.build([row]));
+    await accountsRepository.put([row]);
     closeAdd();
     onNotify(`${draft.name.trim()} added`);
   }
