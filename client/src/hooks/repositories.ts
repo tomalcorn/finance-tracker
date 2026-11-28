@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { createContext, useContext } from 'react';
 
 import type { OwnershipType } from '@/domain/entities';
@@ -78,7 +78,50 @@ export function useKeepReconciled(): void {
   useQuery({ ...reconciliationOptions(useRepositories()), notifyOnChangeProps: [] });
 }
 
+/** What rows are read from: any repository. */
+type RowSource<ViewT> = Pick<Repository<object, ViewT>, 'cacheKey' | 'rows'>;
+
+function rowsOptions<ViewT>(source: RowSource<ViewT>) {
+  return { queryKey: source.cacheKey, queryFn: () => source.rows() };
+}
+
 /** A repository's rows, cached, and fetched again whenever made out of date by a write. */
-export function useRows<ViewT>(repository: Repository<object, ViewT>): UseQueryResult<ViewT[]> {
-  return useQuery({ queryKey: repository.cacheKey, queryFn: () => repository.rows() });
+export function useRows<ViewT>(repository: RowSource<ViewT>): UseQueryResult<ViewT[]> {
+  return useQuery(rowsOptions(repository));
+}
+
+/**
+ * Several repositories' rows read as one: failed if any read failed, loading until every one is in,
+ * then each repository's rows in the order the repositories were given.
+ */
+export type AllRows<Data extends readonly unknown[]> =
+  | { status: 'pending'; error: null; data: undefined }
+  | { status: 'error'; error: Error; data: undefined }
+  | { status: 'success'; error: null; data: Data };
+
+type RowsOfEach<Sources extends readonly RowSource<unknown>[]> = {
+  -readonly [K in keyof Sources]: Sources[K] extends RowSource<infer ViewT> ? ViewT[] : never;
+};
+
+function allRows(results: UseQueryResult<unknown[]>[]): AllRows<unknown[][]> {
+  const error = results.find((result) => result.error)?.error;
+  if (error) return { status: 'error', error, data: undefined };
+  const data: unknown[][] = [];
+  for (const result of results) {
+    if (!result.isSuccess) return { status: 'pending', error: null, data: undefined };
+    data.push(result.data);
+  }
+  return { status: 'success', error: null, data };
+}
+
+/**
+ * Each repository's rows, as `useRows` reads them, with one status for them all. The first read to
+ * fail, in the order given, is the error.
+ */
+export function useAllRows<Sources extends readonly RowSource<unknown>[]>(
+  ...sources: Sources
+): AllRows<RowsOfEach<Sources>> {
+  return useQueries({ queries: sources.map(rowsOptions), combine: allRows }) as AllRows<
+    RowsOfEach<Sources>
+  >;
 }

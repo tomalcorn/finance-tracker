@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { AppText } from '@/components/AppText';
+import { LoadStatus } from '@/components/LoadStatus';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import type { IncomeRollUpPeriod, OwnershipType } from '@/domain/entities';
 import { useRepositories, useRows } from '@/hooks/repositories';
@@ -34,10 +35,7 @@ export function IncomeMonthSetting({ ownership, onSaved }: IncomeMonthSettingPro
   });
   const shown = saving && chosen ? chosen : stored;
 
-  if (settings.error) {
-    return <AppText tone="negative">Could not load this setting: {settings.error.message}</AppText>;
-  }
-  if (settings.isPending) return <AppText tone="muted">Loading…</AppText>;
+  if (settings.status !== 'success') return <LoadStatus load={settings} what="this setting" />;
 
   function choose(period: IncomeRollUpPeriod) {
     if (period === shown) return;

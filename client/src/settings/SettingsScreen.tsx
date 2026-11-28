@@ -4,6 +4,7 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ListRow } from '@/components/ListRow';
+import { LoadStatus } from '@/components/LoadStatus';
 import { Screen } from '@/components/Screen';
 import { useToast } from '@/components/Toast';
 import { useRepositories, useRows } from '@/hooks/repositories';
@@ -28,12 +29,8 @@ export function SettingsScreen() {
 
         <HalfThemeProvider half="joint">
           <Card title="Joint">
-            {jointAccounts.error ? (
-              <AppText tone="negative">
-                Could not load your joint account: {jointAccounts.error.message}
-              </AppText>
-            ) : jointAccounts.isPending ? (
-              <AppText tone="muted">Loading…</AppText>
+            {jointAccounts.status !== 'success' ? (
+              <LoadStatus load={jointAccounts} what="your joint account" />
             ) : jointAccount ? (
               <>
                 <AppText tone="muted">Shared account · {jointAccount.name}</AppText>

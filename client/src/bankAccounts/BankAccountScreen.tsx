@@ -8,6 +8,7 @@ import { bankAccountRow, type BankAccountDraft } from '@/bankAccounts/bankAccoun
 import { isInUse } from '@/bankAccounts/bankAccountList';
 import { AppText } from '@/components/AppText';
 import { Card } from '@/components/Card';
+import { LoadStatus } from '@/components/LoadStatus';
 import { Screen } from '@/components/Screen';
 import { useToast } from '@/components/Toast';
 import { today, type OwnershipType } from '@/domain/entities';
@@ -31,16 +32,14 @@ export function BankAccountScreen({ ownership }: BankAccountScreenProps) {
   const { notify } = useToast();
 
   const account = accounts.data?.find((row) => row.id === id);
-  if (accounts.error || !account) {
+  if (accounts.status !== 'success' || !account) {
     return (
       <Screen title="Bank account" back>
-        <AppText tone={accounts.error ? 'negative' : 'muted'}>
-          {accounts.error
-            ? `Could not load this account: ${accounts.error.message}`
-            : accounts.isPending
-              ? 'Loading…'
-              : 'This account no longer exists.'}
-        </AppText>
+        {accounts.status === 'success' ? (
+          <AppText tone="muted">This account no longer exists.</AppText>
+        ) : (
+          <LoadStatus load={accounts} what="this account" />
+        )}
       </Screen>
     );
   }
@@ -75,11 +74,7 @@ export function BankAccountScreen({ ownership }: BankAccountScreenProps) {
               <AppText variant="title" style={styles.figure}>
                 {formatAmount(current.current_balance)}
               </AppText>
-              <AppText tone={payments.error ? 'negative' : 'muted'}>
-                {payments.error
-                  ? `Could not load the payments: ${payments.error.message}`
-                  : 'Loading…'}
-              </AppText>
+              <LoadStatus load={payments} what="the payments" />
             </>
           )}
         </Card>

@@ -17,6 +17,7 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ListRow } from '@/components/ListRow';
+import { LoadStatus } from '@/components/LoadStatus';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { Sheet } from '@/components/Sheet';
@@ -48,16 +49,14 @@ export function CategoryScreen({ ownership }: CategoryScreenProps) {
 
   const category = categories.data?.find((row) => row.id === id);
   const root = categories.data?.find((row) => row.id === category?.parent_id);
-  if (categories.error || !category || !root) {
+  if (categories.status !== 'success' || !category || !root) {
     return (
       <Screen title="Budget" back>
-        <AppText tone={categories.error ? 'negative' : 'muted'}>
-          {categories.error
-            ? `Could not load this subcategory: ${categories.error.message}`
-            : categories.isPending
-              ? 'Loading…'
-              : 'This subcategory no longer exists.'}
-        </AppText>
+        {categories.status === 'success' ? (
+          <AppText tone="muted">This subcategory no longer exists.</AppText>
+        ) : (
+          <LoadStatus load={categories} what="this subcategory" />
+        )}
       </Screen>
     );
   }
@@ -206,14 +205,8 @@ export function CategoryScreen({ ownership }: CategoryScreenProps) {
           title={`${pot ? 'Paid in' : `Payments in ${formatMonth(now)}`}${counted.length > 0 ? ` · ${formatAmount(total)}` : ''}`}
           list
         >
-          {payments.error ? (
-            <AppText tone="negative" style={styles.message}>
-              Could not load the payments: {payments.error.message}
-            </AppText>
-          ) : payments.isPending ? (
-            <AppText tone="muted" style={styles.message}>
-              Loading…
-            </AppText>
+          {payments.status !== 'success' ? (
+            <LoadStatus load={payments} what="the payments" style={styles.message} />
           ) : counted.length === 0 ? (
             <AppText tone="muted" style={styles.message}>
               {pot ? 'Nothing paid in yet.' : 'No payments this month.'}

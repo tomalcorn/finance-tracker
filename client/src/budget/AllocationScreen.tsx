@@ -14,12 +14,13 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { NO_FOCUS_RING, fieldBorderColor, useFieldFocus } from '@/components/fieldFocus';
 import { ListRow } from '@/components/ListRow';
+import { LoadStatus } from '@/components/LoadStatus';
 import { Screen } from '@/components/Screen';
 import { Sheet, useSheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
 import type { OwnershipType, RawRow } from '@/domain/entities';
 import type { CategoryView } from '@/domain/readModels';
-import { useRepositories, useRows } from '@/hooks/repositories';
+import { useAllRows, useRepositories } from '@/hooks/repositories';
 import { useSubmit } from '@/hooks/submit';
 import { useAppTheme } from '@/theme/theme';
 import { formatAmount } from '@/theme/formatAmount';
@@ -35,9 +36,8 @@ type AllocationScreenProps = { ownership: OwnershipType };
 export function AllocationScreen({ ownership }: AllocationScreenProps) {
   const repositories = useRepositories();
   const categoriesRepository = repositories.categories(ownership);
-  const categories = useRows(categoriesRepository);
   const sourcesRepository = repositories.incomeSources(ownership);
-  const incomeSources = useRows(sourcesRepository);
+  const rows = useAllRows(categoriesRepository, sourcesRepository);
   const router = useRouter();
   const sourceSheet = useSheet<void>();
   const [edits, setEdits] = useState<BudgetEdits>({});
@@ -52,25 +52,18 @@ export function AllocationScreen({ ownership }: AllocationScreenProps) {
     notify('Budgets saved');
   });
 
-  if (categories.error || incomeSources.error) {
-    const error = categories.error ?? incomeSources.error;
+  if (rows.status !== 'success') {
     return (
       <Screen title="Income split" back>
-        <AppText tone="negative">Could not load your budget: {error?.message}</AppText>
-      </Screen>
-    );
-  }
-  if (!categories.data || !incomeSources.data) {
-    return (
-      <Screen title="Income split" back>
-        <AppText tone="muted">Loading…</AppText>
+        <LoadStatus load={rows} what="your budget" />
       </Screen>
     );
   }
 
-  const trackers = roots(categories.data);
-  const income = totalIncome(incomeSources.data);
-  const lastMonth = incomeSources.data[0]?.income_roll_up_period === 'previous_month';
+  const [categories, incomeSources] = rows.data;
+  const trackers = roots(categories);
+  const income = totalIncome(incomeSources);
+  const lastMonth = incomeSources[0]?.income_roll_up_period === 'previous_month';
   const slices = trackers.map((tracker) => ({
     key: tracker.id,
     name: tracker.name,
@@ -128,12 +121,12 @@ export function AllocationScreen({ ownership }: AllocationScreenProps) {
         ) : null}
 
         <Card title="Income sources" list>
-          {incomeSources.data.length === 0 ? (
+          {incomeSources.length === 0 ? (
             <AppText tone="muted" style={styles.message}>
               No income sources yet. Add one for each place money comes in from.
             </AppText>
           ) : (
-            [...incomeSources.data]
+            [...incomeSources]
               .sort((a, b) => b.current_month - a.current_month || a.name.localeCompare(b.name))
               .map((source) => {
                 const funds = fundedTrackers(source, trackers);
