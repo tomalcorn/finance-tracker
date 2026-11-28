@@ -1,3 +1,9 @@
+## v1.50.2 (2026-11-28)
+
+### Refactor
+
+- **client**: one loading and error state per screen with useAllRows (#370) (#379)
+
 ## v1.50.1 (2026-11-28)
 
 ### Refactor
