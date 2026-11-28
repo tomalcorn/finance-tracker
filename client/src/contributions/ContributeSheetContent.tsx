@@ -3,7 +3,7 @@ import { LoadStatus } from '@/components/LoadStatus';
 import { ContributeForm } from '@/contributions/ContributeForm';
 import { useAllRows, useRepositories } from '@/hooks/repositories';
 import { nameOptions } from '@/lookups';
-import type { Contribution } from '@/ports/repositories';
+import type { Contribution } from '@/ports/commands';
 
 type ContributeSheetContentProps = {
   onContribute: (contribution: Contribution) => Promise<void>;

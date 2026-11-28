@@ -1,6 +1,6 @@
 import type { CacheInvalidator } from '@/data/cache';
 import { GatewayError, type StoredRow, type TableGateway } from '@/data/gateway';
-import { createRepositories } from '@/data/repositories';
+import { createUserData } from '@/data/repositories';
 import type { FunctionName, ReadSource } from '@/data/tables';
 import { InvalidRowError, NoJointAccountError, RepositoryError } from '@/ports/errors';
 import type { CacheKey } from '@/ports/repository';
@@ -69,7 +69,11 @@ let gateway: FakeGateway;
 let cache: RecordingCache;
 
 function repositories() {
-  return createRepositories({ userId: USER_ID, gateway, cache });
+  return createUserData({ userId: USER_ID, gateway, cache }).repositories;
+}
+
+function commands() {
+  return createUserData({ userId: USER_ID, gateway, cache }).commands;
 }
 
 beforeEach(() => {
@@ -121,11 +125,11 @@ describe('rows', () => {
   });
 });
 
-describe('build', () => {
+describe('put', () => {
   it('stamps the owner and ownership over whatever the row claims', async () => {
     const [button] = await repositories()
       .quickButtons('personal')
-      .build([
+      .put([
         {
           name: 'Coffee',
           mode: 'prompt',
@@ -145,15 +149,15 @@ describe('build', () => {
   it("files a joint row under the user's joint account", async () => {
     const [button] = await repositories()
       .quickButtons('joint')
-      .build([{ name: 'Coffee', mode: 'prompt' }]);
+      .put([{ name: 'Coffee', mode: 'prompt' }]);
 
-    expect(button?.joint_account_id).toBe(JOINT_ID);
+    expect(button.joint_account_id).toBe(JOINT_ID);
   });
 
   it('turns a view row back into an entity, dropping the read-only columns', async () => {
     const [button] = await repositories()
       .quickButtons('personal')
-      .build([{ ...STORED_BUTTON, name: 'Flat white' }]);
+      .put([{ ...STORED_BUTTON, name: 'Flat white' }]);
 
     expect(button).not.toHaveProperty('_created_at');
   });
@@ -162,7 +166,7 @@ describe('build', () => {
     await expect(
       repositories()
         .quickButtons('personal')
-        .build([{ name: 'Coffee', mode: 'log' }]),
+        .put([{ name: 'Coffee', mode: 'log' }]),
     ).rejects.toMatchObject({
       constructor: InvalidRowError,
       table: 'quick_buttons',
@@ -173,10 +177,22 @@ describe('build', () => {
     });
   });
 
+  it('writes none of the rows when one breaks its rules', async () => {
+    await repositories()
+      .quickButtons('personal')
+      .put([
+        { name: 'Coffee', mode: 'prompt' },
+        { name: 'Tea', mode: 'log' },
+      ])
+      .catch(() => {});
+
+    expect(gateway.calls.filter((call) => call.method === 'upsert')).toEqual([]);
+  });
+
   it('fills a joint-table row with no ownership columns', async () => {
     const [member] = await repositories()
       .jointAccountMembers()
-      .build([{ joint_account_id: JOINT_ID }]);
+      .put([{ joint_account_id: JOINT_ID }]);
 
     expect(member).toEqual({
       id: expect.any(String),
@@ -184,14 +200,11 @@ describe('build', () => {
       user_id: USER_ID,
     });
   });
-});
 
-describe('save', () => {
-  it('upserts the entities', async () => {
-    const repo = repositories().quickButtons('personal');
-    const entities = await repo.build([{ name: 'Coffee', mode: 'prompt' }]);
-
-    await repo.save(entities);
+  it('upserts the entities it returns', async () => {
+    const entities = await repositories()
+      .quickButtons('personal')
+      .put([{ name: 'Coffee', mode: 'prompt' }]);
 
     expect(gateway.calls.at(-1)).toEqual({
       method: 'upsert',
@@ -200,31 +213,29 @@ describe('save', () => {
     });
   });
 
-  it('refuses an entity owned by the other half', async () => {
-    const repos = repositories();
-    const personal = await repos
+  it('returns one entity per row, in order', async () => {
+    const entities = await repositories()
       .quickButtons('personal')
-      .build([{ name: 'Coffee', mode: 'prompt' }]);
+      .put([
+        { name: 'Coffee', mode: 'prompt' },
+        { name: 'Tea', mode: 'prompt' },
+      ]);
 
-    await expect(repos.quickButtons('joint').save(personal)).rejects.toBeInstanceOf(
-      RepositoryError,
-    );
+    expect(entities.map((button) => button.name)).toEqual(['Coffee', 'Tea']);
   });
 
   it("invalidates the table's own key", async () => {
-    const repo = repositories().quickButtons('personal');
-
-    await repo.save(await repo.build([{ name: 'Coffee', mode: 'prompt' }]));
+    await repositories()
+      .quickButtons('personal')
+      .put([{ name: 'Coffee', mode: 'prompt' }]);
 
     expect(cache.invalidated).toEqual([[USER_ID, 'personal', 'quick_buttons']]);
   });
 
   it('invalidates every view a payment is summed into', async () => {
-    const repo = repositories().payments('personal');
-
-    await repo.save(
-      await repo.build([{ payment_type: 'expense', bank_account_id: BANK_ACCOUNT_ID }]),
-    );
+    await repositories()
+      .payments('personal')
+      .put([{ payment_type: 'expense', name: 'Coffee', bank_account_id: BANK_ACCOUNT_ID }]);
 
     expect(cache.invalidated).toEqual([
       [USER_ID, 'personal', 'payments'],
@@ -234,20 +245,20 @@ describe('save', () => {
     ]);
   });
 
-  it('invalidates the quick buttons when an account goes, which cascades to them', async () => {
-    await repositories().bankAccounts('personal').delete([BANK_ACCOUNT_ID]);
-
-    expect(cache.invalidated).toContainEqual([USER_ID, 'personal', 'quick_buttons']);
-  });
-
-  it('does nothing for no entities', async () => {
-    await repositories().quickButtons('personal').save([]);
+  it('does nothing for no rows', async () => {
+    await repositories().quickButtons('joint').put([]);
 
     expect(gateway.calls).toEqual([]);
   });
 });
 
 describe('delete', () => {
+  it('invalidates the quick buttons when an account goes, which cascades to them', async () => {
+    await repositories().bankAccounts('personal').delete([BANK_ACCOUNT_ID]);
+
+    expect(cache.invalidated).toContainEqual([USER_ID, 'personal', 'quick_buttons']);
+  });
+
   it('deletes by id', async () => {
     await repositories().quickButtons('personal').delete([BUTTON_ID]);
 
@@ -267,7 +278,7 @@ describe('delete', () => {
 
 describe('initialiseWorkspace', () => {
   it('runs the database function for the user and half', async () => {
-    await repositories().initialiseWorkspace('joint');
+    await commands().initialiseWorkspace('joint');
 
     expect(gateway.calls.at(-1)).toEqual({
       method: 'call',
@@ -277,13 +288,13 @@ describe('initialiseWorkspace', () => {
   });
 
   it.each(['categories_view', 'user_settings'])('refreshes %s', async (source) => {
-    await repositories().initialiseWorkspace('personal');
+    await commands().initialiseWorkspace('personal');
 
     expect(cache.invalidated).toContainEqual([USER_ID, 'personal', source]);
   });
 
   it('leaves the other half alone', async () => {
-    await repositories().initialiseWorkspace('personal');
+    await commands().initialiseWorkspace('personal');
 
     expect(cache.invalidated.filter(([, half]) => half === 'joint')).toEqual([]);
   });
@@ -299,7 +310,7 @@ describe('contributeToJoint', () => {
   };
 
   it('calls the database function with the contribution', async () => {
-    await repositories().contributeToJoint(CONTRIBUTION);
+    await commands().contributeToJoint(CONTRIBUTION);
 
     expect(gateway.calls.at(-1)).toEqual({
       method: 'call',
@@ -316,13 +327,13 @@ describe('contributeToJoint', () => {
   });
 
   it.each(['personal', 'joint'] as const)('refreshes the %s payments', async (half) => {
-    await repositories().contributeToJoint(CONTRIBUTION);
+    await commands().contributeToJoint(CONTRIBUTION);
 
     expect(cache.invalidated).toContainEqual([USER_ID, half, 'payments']);
   });
 
   it.each(['personal', 'joint'] as const)('refreshes the %s balances', async (half) => {
-    await repositories().contributeToJoint(CONTRIBUTION);
+    await commands().contributeToJoint(CONTRIBUTION);
 
     expect(cache.invalidated).toContainEqual([USER_ID, half, 'bank_accounts_view']);
   });
@@ -330,7 +341,7 @@ describe('contributeToJoint', () => {
 
 describe('reconcileSubscriptions', () => {
   it('runs the database function for the user and half', async () => {
-    await repositories().reconcileSubscriptions('joint');
+    await commands().reconcileSubscriptions('joint');
 
     expect(gateway.calls.at(-1)).toEqual({
       method: 'call',
@@ -340,25 +351,25 @@ describe('reconcileSubscriptions', () => {
   });
 
   it('invalidates the payments it may have booked', async () => {
-    await repositories().reconcileSubscriptions('joint');
+    await commands().reconcileSubscriptions('joint');
 
     expect(cache.invalidated).toContainEqual([USER_ID, 'joint', 'payments']);
   });
 
   it('invalidates the balances those payments move', async () => {
-    await repositories().reconcileSubscriptions('joint');
+    await commands().reconcileSubscriptions('joint');
 
     expect(cache.invalidated).toContainEqual([USER_ID, 'joint', 'bank_accounts_view']);
   });
 
   it('invalidates the joint side after a personal run, for contributions', async () => {
-    await repositories().reconcileSubscriptions('personal');
+    await commands().reconcileSubscriptions('personal');
 
     expect(cache.invalidated).toContainEqual([USER_ID, 'joint', 'payments']);
   });
 
   it('leaves the personal side alone after a joint run', async () => {
-    await repositories().reconcileSubscriptions('joint');
+    await commands().reconcileSubscriptions('joint');
 
     expect(cache.invalidated).not.toContainEqual([USER_ID, 'personal', 'payments']);
   });
@@ -366,7 +377,7 @@ describe('reconcileSubscriptions', () => {
   it('translates a failure into a RepositoryError', async () => {
     gateway.failWith = new GatewayError('timeout');
 
-    await expect(repositories().reconcileSubscriptions('personal')).rejects.toBeInstanceOf(
+    await expect(commands().reconcileSubscriptions('personal')).rejects.toBeInstanceOf(
       RepositoryError,
     );
   });
@@ -389,7 +400,7 @@ describe('failures', () => {
   });
 });
 
-describe('createRepositories', () => {
+describe('createUserData', () => {
   it('returns the same repository for the same half', () => {
     const repos = repositories();
 

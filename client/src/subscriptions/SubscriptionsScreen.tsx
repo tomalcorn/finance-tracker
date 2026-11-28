@@ -10,7 +10,7 @@ import { Sheet, useSheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
 import { today, type OwnershipType } from '@/domain/entities';
 import type { SubscriptionView } from '@/domain/readModels';
-import { useReconciliation, useRepositories, useRows } from '@/hooks/repositories';
+import { useCommands, useReconciliation, useRepositories, useRows } from '@/hooks/repositories';
 import { messageOf } from '@/hooks/submit';
 import { categoryOptions, nameOptions } from '@/lookups';
 import { SubscriptionForm } from '@/subscriptions/SubscriptionForm';
@@ -51,6 +51,7 @@ type SheetTarget = { subscription: SubscriptionView | null; draft: SubscriptionD
  */
 export function SubscriptionsScreen({ ownership }: SubscriptionsScreenProps) {
   const repositories = useRepositories();
+  const commands = useCommands();
   const subscriptionsRepository = repositories.subscriptions(ownership);
   const subscriptions = useRows(subscriptionsRepository);
   const payments = useRows(repositories.payments(ownership));
@@ -84,7 +85,7 @@ export function SubscriptionsScreen({ ownership }: SubscriptionsScreenProps) {
   /** Book or remove the payments a change calls for. The change itself is already saved. */
   async function reconcile() {
     try {
-      await repositories.reconcileSubscriptions(ownership);
+      await commands.reconcileSubscriptions(ownership);
     } catch (error) {
       notify(`Saved, but its payments couldn’t be updated: ${messageOf(error)}`);
     }
@@ -93,7 +94,7 @@ export function SubscriptionsScreen({ ownership }: SubscriptionsScreenProps) {
   async function save(draft: SubscriptionDraft) {
     const editing = sheet.target?.subscription ?? null;
     const row = subscriptionRow(draft, editing, onContributions, jointCategoryId);
-    await subscriptionsRepository.save(await subscriptionsRepository.build([row]));
+    await subscriptionsRepository.put([row]);
     sheet.close();
     if (!editing) notify(`${draft.name.trim()} added`);
     await reconcile();

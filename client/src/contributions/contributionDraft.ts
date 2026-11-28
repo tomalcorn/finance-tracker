@@ -1,5 +1,5 @@
 import type { SelectOption } from '@/components/SelectField';
-import type { Contribution } from '@/ports/repositories';
+import type { Contribution } from '@/ports/commands';
 import { amountError, parseAmount } from '@/theme/formatAmount';
 import { isCalendarDate } from '@/theme/formatDate';
 

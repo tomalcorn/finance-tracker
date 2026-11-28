@@ -8,7 +8,7 @@ import { Screen } from '@/components/Screen';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Sheet, useSheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
-import type { OwnershipType } from '@/domain/entities';
+import { today, type OwnershipType } from '@/domain/entities';
 import type { QuickButtonView } from '@/domain/readModels';
 import { useRepositories, useRows } from '@/hooks/repositories';
 import { messageOf } from '@/hooks/submit';
@@ -17,9 +17,9 @@ import { ButtonForm } from '@/quickExpenses/ButtonForm';
 import { draftRow, nextPosition, ordered, type ButtonDraft } from '@/quickExpenses/buttonDraft';
 import { LogPaymentForm } from '@/quickExpenses/LogPaymentForm';
 import { NewButtonTile, QuickButtonTile } from '@/quickExpenses/QuickButtonTile';
+import { quickPaymentRow, type PaymentOverrides } from '@/quickExpenses/quickPayment';
 import { formatAmount } from '@/theme/formatAmount';
 import { SPACING } from '@/theme/tokens';
-import { logQuickPayment, type PaymentOverrides } from '@/useCases/logQuickPayment';
 
 /** What the sheet is showing: a payment to finish, or a button's settings. */
 type SheetTarget =
@@ -63,8 +63,8 @@ export default function QuickExpensesScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const { notify } = useToast();
 
-  async function log(button: QuickButtonView, overrides?: PaymentOverrides) {
-    const payment = await logQuickPayment(payments, button, overrides);
+  async function log(button: QuickButtonView, overrides: PaymentOverrides = {}) {
+    const [payment] = await payments.put([quickPaymentRow(button, overrides, today())]);
     notify(`${payment.name} — ${formatAmount(payment.expense)} logged`, {
       label: 'Undo',
       onPress: () => {
@@ -96,7 +96,7 @@ export default function QuickExpensesScreen() {
   }
 
   async function saveButton(draft: ButtonDraft, button: QuickButtonView | null) {
-    await quickButtons.save(await quickButtons.build([draftRow(draft, button)]));
+    await quickButtons.put([draftRow(draft, button)]);
     sheet.close();
     notify(button ? `${draft.name.trim()} saved` : `${draft.name.trim()} added`);
   }

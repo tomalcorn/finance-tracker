@@ -2,11 +2,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { bankItRows } from '@/budget/bankIt';
 import { BankItForm } from '@/budget/BankItForm';
 import { BudgetRow } from '@/budget/BudgetRow';
 import { BudgetForm, CategoryForm } from '@/budget/CategoryForm';
 import { categoryDraftRow, trackerBudgetError, type CategoryDraft } from '@/budget/categoryDraft';
 import { Figure, Figures } from '@/budget/Figures';
+import { savingsMoveRow, type SavingsDirection, type SavingsMove } from '@/budget/savingsMoveDraft';
 import { SavingsMoveForm } from '@/budget/SavingsMoveForm';
 import {
   childrenOf,
@@ -28,13 +30,12 @@ import { useToast } from '@/components/Toast';
 import { ContributeSheetContent } from '@/contributions/ContributeSheetContent';
 import { today, type OwnershipType } from '@/domain/entities';
 import type { CategoryView } from '@/domain/readModels';
-import { useRepositories, useRows } from '@/hooks/repositories';
+import { useCommands, useRepositories, useRows } from '@/hooks/repositories';
+import { messageOf } from '@/hooks/submit';
 import { nameOptions } from '@/lookups';
-import type { Contribution } from '@/ports/repositories';
+import type { Contribution } from '@/ports/commands';
 import { formatAmount, parseAmount } from '@/theme/formatAmount';
 import { SPACING } from '@/theme/tokens';
-import { bankOneOffs } from '@/useCases/bankOneOffs';
-import { moveSavings, type SavingsDirection, type SavingsMove } from '@/useCases/moveSavings';
 
 type TrackerScreenProps = { ownership: OwnershipType };
 
@@ -73,6 +74,7 @@ function sheetFor<K extends keyof SheetOptions>(entries: SheetEntries, target: S
 export function TrackerScreen({ ownership }: TrackerScreenProps) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const repositories = useRepositories();
+  const commands = useCommands();
   const categoriesRepository = repositories.categories(ownership);
   const categories = useRows(categoriesRepository);
   const paymentsRepository = repositories.payments(ownership);
@@ -117,7 +119,7 @@ export function TrackerScreen({ ownership }: TrackerScreenProps) {
   async function addCategory(draft: CategoryDraft) {
     if (!tracker) return;
     const row = categoryDraftRow(draft, tracker, pots, null);
-    await categoriesRepository.save(await categoriesRepository.build([row]));
+    await categoriesRepository.put([row]);
     sheet.close();
   }
 
@@ -132,31 +134,32 @@ export function TrackerScreen({ ownership }: TrackerScreenProps) {
   async function saveBudget(text: string) {
     if (!tracker) return;
     const row = { ...tracker, budget: parseAmount(text) ?? 0 };
-    await categoriesRepository.save(await categoriesRepository.build([row]));
+    await categoriesRepository.put([row]);
     sheet.close();
   }
 
   async function bank(chosen: CategoryView[], bankAccountId: string) {
-    const written = await bankOneOffs(
-      paymentsRepository,
-      categoriesRepository,
-      chosen,
-      bankAccountId,
-    );
+    const rows = bankItRows(chosen, bankAccountId, today());
+    const banked = await paymentsRepository.put(rows.payments);
     sheet.close();
-    const total = written.reduce((sum, payment) => sum + payment.expense, 0);
-    notify(`${formatAmount(total)} banked`);
+    const total = formatAmount(banked.reduce((sum, payment) => sum + payment.expense, 0));
+    try {
+      await categoriesRepository.put(rows.plans);
+      notify(`${total} banked`);
+    } catch (error) {
+      notify(`${total} banked, but the plans couldn’t be cleared: ${messageOf(error)}`);
+    }
   }
 
   async function contribute(contribution: Contribution) {
-    await repositories.contributeToJoint(contribution);
+    await commands.contributeToJoint(contribution);
     sheet.close();
     notify(`${formatAmount(contribution.amount)} contributed to ${jointAccount?.name}`);
   }
 
   async function move(savingsMove: SavingsMove) {
     if (!tracker) return;
-    await moveSavings(paymentsRepository, tracker, savingsMove);
+    await paymentsRepository.put([savingsMoveRow(tracker, savingsMove)]);
     sheet.close();
     const verb = savingsMove.direction === 'deposit' ? 'deposited' : 'withdrawn';
     notify(`${formatAmount(savingsMove.amount)} ${verb}`);

@@ -5,7 +5,7 @@ import { GatewayError, type StoredRow, type TableGateway } from '@/data/gateway'
 import { AFFECTED_BY, CASCADES_TO_JOINT, type ReadSource, type TableName } from '@/data/tables';
 import type { OwnershipType, RawRow } from '@/domain/entities';
 import { InvalidRowError, NoJointAccountError, RepositoryError } from '@/ports/errors';
-import type { CacheKey, Repository } from '@/ports/repository';
+import type { CacheKey, EntitiesFor, Repository } from '@/ports/repository';
 
 /** The per-aggregate configuration used to build a repository. */
 export type RepoSpec<EntityT extends object, ViewT> = {
@@ -86,20 +86,13 @@ export function createRepository<EntityT extends object, ViewT>(
     return keys;
   }
 
-  async function assertOwned(items: readonly EntityT[]): Promise<void> {
-    if (ownership === 'unowned') return;
-    const expected = await ownershipFields();
-    const misfiled = items.some(
-      (item) =>
-        !('ownership_type' in item && 'joint_account_id' in item) ||
-        item.ownership_type !== expected.ownership_type ||
-        item.joint_account_id !== expected.joint_account_id,
-    );
-    if (misfiled) {
-      throw new RepositoryError(
-        `Cannot save to ${spec.writeTo}: an entity is not ${ownership}-owned by this repository.`,
-      );
-    }
+  /** Validate `rows` into entities, then upsert them and invalidate what they change. */
+  async function write(rows: readonly RawRow[]): Promise<EntityT[]> {
+    const fields = { user_id: userId, ...(await ownershipFields()) };
+    const entities = rows.map((row) => parse(spec.entity, { ...row, ...fields }, spec.writeTo));
+    await translateError(`Writing ${spec.writeTo}`, () => gateway.upsert(spec.writeTo, entities));
+    await cache.invalidate(affectedKeys());
+    return entities;
   }
 
   return {
@@ -115,16 +108,10 @@ export function createRepository<EntityT extends object, ViewT>(
       return stored.map((row: StoredRow) => parse(spec.view, row, spec.readFrom));
     },
 
-    async build(rows: readonly RawRow[]) {
-      const fields = { user_id: userId, ...(await ownershipFields()) };
-      return rows.map((row) => parse(spec.entity, { ...row, ...fields }, spec.writeTo));
-    },
-
-    async save(items) {
-      if (items.length === 0) return;
-      await assertOwned(items);
-      await translateError(`Writing ${spec.writeTo}`, () => gateway.upsert(spec.writeTo, items));
-      await cache.invalidate(affectedKeys());
+    async put<const Rows extends readonly RawRow[]>(rows: Rows) {
+      const entities = rows.length === 0 ? [] : await write(rows);
+      // One entity per row, in order, as `EntitiesFor` says.
+      return entities as EntitiesFor<Rows, EntityT>;
     },
 
     async delete(ids) {

@@ -6,8 +6,8 @@ import type { AuthClient } from '@/auth/authClient';
 import { queryCache } from '@/composition/queryCache';
 import type { Services } from '@/composition/createServices';
 import { ServicesFactoryProvider } from '@/composition/ServicesProvider';
-import type { StoredRow, TableGateway } from '@/data/gateway';
-import { createRepositories } from '@/data/repositories';
+import { GatewayError, type StoredRow, type TableGateway } from '@/data/gateway';
+import { createUserData } from '@/data/repositories';
 import { today } from '@/domain/entities';
 
 const APP_DIR = './src/app';
@@ -49,6 +49,9 @@ function viewRow(row: StoredRow): StoredRow {
   };
 }
 
+/** A table whose writes fail, to test what a screen does then. */
+let failingTable: string | null;
+
 /** A database in memory. A write to `categories` is mirrored into `categories_view`. */
 function memoryGateway(tables: Record<string, StoredRow[]>): TableGateway {
   function store(table: string, rows: StoredRow[]) {
@@ -67,6 +70,7 @@ function memoryGateway(tables: Record<string, StoredRow[]>): TableGateway {
       );
     },
     async upsert(table, rows) {
+      if (table === failingTable) throw new GatewayError('network down');
       store(table, rows as StoredRow[]);
       if (table === 'categories') store('categories_view', (rows as StoredRow[]).map(viewRow));
     },
@@ -90,7 +94,7 @@ function renderAt(initialUrl: string) {
     return {
       auth: SIGNED_IN_AUTH,
       queryClient,
-      repositories: (userId) => createRepositories({ userId, gateway, cache }),
+      userData: (userId) => createUserData({ userId, gateway, cache }),
     };
   };
   return renderRouter(APP_DIR, {
@@ -102,6 +106,7 @@ function renderAt(initialUrl: string) {
 }
 
 beforeEach(() => {
+  failingTable = null;
   tables = {
     categories_view: [
       viewRow({ ...OWNED, id: EXPENSES_ID, name: 'Expenses', parent_id: null, budget: 1200 }),
@@ -481,6 +486,30 @@ describe('bank it', () => {
         bank_account_id: BANK_ACCOUNT_ID,
       }),
     ]);
+  });
+
+  it('clears the plan of each pot it banks', async () => {
+    await renderAt(`/personal/tracker/${ONE_OFFS_ID}`);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Bank it' }));
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Bank £50.00' }));
+    await screen.findByText('£50.00 banked');
+
+    expect(tables.categories).toEqual([expect.objectContaining({ id: BIKE_ID, budget: 0 })]);
+  });
+
+  it('says the pots were banked when their plans could not be cleared', async () => {
+    failingTable = 'categories';
+    await renderAt(`/personal/tracker/${ONE_OFFS_ID}`);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Bank it' }));
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Bank £50.00' }));
+
+    expect(
+      await screen.findByText(
+        '£50.00 banked, but the plans couldn’t be cleared: Writing categories failed: network down',
+      ),
+    ).toBeOnTheScreen();
   });
 
   it('banks nothing once every pot is unticked', async () => {

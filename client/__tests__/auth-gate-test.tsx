@@ -6,15 +6,15 @@ import type { ReactNode } from 'react';
 import type { AuthClient, AuthUser } from '@/auth/authClient';
 import type { Services } from '@/composition/createServices';
 import { ServicesFactoryProvider } from '@/composition/ServicesProvider';
-import { createRepositories } from '@/data/repositories';
+import { createUserData } from '@/data/repositories';
 import { ConfigError } from '@/config';
 
 const APP_DIR = './src/app';
 const USER: AuthUser = { sub: 'auth0|test', email: 'test@example.com' };
 
-/** Repositories over an empty in-memory gateway. */
-function emptyRepositories(userId: string) {
-  return createRepositories({
+/** Repositories and commands over an empty in-memory gateway. */
+function emptyUserData(userId: string) {
+  return createUserData({
     userId,
     gateway: {
       select: async () => [],
@@ -30,7 +30,7 @@ function fakeServices(auth: AuthClient): Services {
   return {
     auth,
     queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-    repositories: emptyRepositories,
+    userData: emptyUserData,
   };
 }
 

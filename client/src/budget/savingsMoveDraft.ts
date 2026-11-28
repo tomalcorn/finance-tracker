@@ -1,7 +1,22 @@
 import type { SelectOption } from '@/components/SelectField';
+import type { RawRow } from '@/domain/entities';
+import type { CategoryView } from '@/domain/readModels';
 import { amountError, parseAmount } from '@/theme/formatAmount';
 import { isCalendarDate } from '@/theme/formatDate';
-import type { SavingsDirection, SavingsMove } from '@/useCases/moveSavings';
+
+/** Which way the money goes: into savings from a bank account, or back out to it. */
+export type SavingsDirection = 'deposit' | 'withdraw';
+
+/** One move of money into or out of savings, as `savingsMoveOf` makes it from the form. */
+export type SavingsMove = {
+  direction: SavingsDirection;
+  /** How much moves, in pounds; always above zero, whichever the direction. */
+  amount: number;
+  bankAccountId: string;
+  /** `YYYY-MM-DD`. */
+  paymentDate: string;
+  name: string;
+};
 
 /** The savings move form's fields, as typed. */
 export type SavingsMoveDraft = {
@@ -62,5 +77,20 @@ export function savingsMoveOf(
     bankAccountId,
     paymentDate: draft.date,
     name: draft.name.trim() || SAVINGS_MOVE_NAMES[direction],
+  };
+}
+
+/**
+ * The payment that makes a move: one expense booked to the savings tracker, paid from the account
+ * for a deposit, and negative (money coming back to the account) for a withdrawal.
+ */
+export function savingsMoveRow(savings: CategoryView, move: SavingsMove): RawRow {
+  return {
+    payment_type: 'expense',
+    name: move.name,
+    expense: move.direction === 'deposit' ? move.amount : -move.amount,
+    payment_date: move.paymentDate,
+    bank_account_id: move.bankAccountId,
+    category_id: savings.id,
   };
 }

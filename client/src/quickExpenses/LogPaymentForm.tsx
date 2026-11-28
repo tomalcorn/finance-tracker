@@ -9,7 +9,7 @@ import { TextField } from '@/components/TextField';
 import type { QuickButtonView } from '@/domain/readModels';
 import { useSubmit } from '@/hooks/submit';
 import { amountError, parseAmount } from '@/theme/formatAmount';
-import { presetPayment, type PaymentOverrides } from '@/useCases/logQuickPayment';
+import { missingFields, presetPayment, type PaymentOverrides } from '@/quickExpenses/quickPayment';
 
 type LogPaymentFormProps = {
   button: QuickButtonView;
@@ -38,7 +38,8 @@ export function LogPaymentForm({
   const expense = parseAmount(amount);
   const amountProblem = amountError(amount, { sign: 'nonzero', optional: true });
   const complete =
-    name.trim() !== '' && expense !== null && !amountProblem && bankAccountId !== null;
+    !amountProblem &&
+    missingFields({ name: name.trim(), expense, bank_account_id: bankAccountId }).length === 0;
 
   return (
     <>

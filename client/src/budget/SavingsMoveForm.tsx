@@ -2,6 +2,8 @@ import { useState } from 'react';
 
 import {
   SAVINGS_MOVE_NAMES,
+  type SavingsDirection,
+  type SavingsMove,
   savingsMoveDraftErrors,
   savingsMoveDraftOf,
   savingsMoveOf,
@@ -15,7 +17,6 @@ import { TextField } from '@/components/TextField';
 import { today } from '@/domain/entities';
 import { useSubmit } from '@/hooks/submit';
 import { formatAmount } from '@/theme/formatAmount';
-import type { SavingsDirection, SavingsMove } from '@/useCases/moveSavings';
 
 type SavingsMoveFormProps = {
   direction: SavingsDirection;

@@ -3,6 +3,7 @@ import { type ReactNode, useMemo } from 'react';
 
 import { useServices } from '@/composition/ServicesProvider';
 import {
+  CommandsContext,
   RepositoriesContext,
   useKeepReconciled,
   useKeepWorkspaceSetUp,
@@ -18,16 +19,18 @@ function PrepareOnOpen() {
   return null;
 }
 
-/** Provide the signed-in user's repositories, and the query cache used by their reads. */
+/** Provide the signed-in user's repositories and commands, and the query cache used by their reads. */
 export function DataProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const services = useServices();
-  const repositories = useMemo(() => services.repositories(userId), [services, userId]);
+  const { repositories, commands } = useMemo(() => services.userData(userId), [services, userId]);
 
   return (
     <QueryClientProvider client={services.queryClient}>
       <RepositoriesContext.Provider value={repositories}>
-        <PrepareOnOpen />
-        {children}
+        <CommandsContext.Provider value={commands}>
+          <PrepareOnOpen />
+          {children}
+        </CommandsContext.Provider>
       </RepositoriesContext.Provider>
     </QueryClientProvider>
   );

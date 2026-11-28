@@ -13,7 +13,7 @@ import {
 } from '@/contributions/contributionDraft';
 import { today } from '@/domain/entities';
 import { useSubmit } from '@/hooks/submit';
-import type { Contribution } from '@/ports/repositories';
+import type { Contribution } from '@/ports/commands';
 
 type ContributeFormProps = {
   /** The personal accounts the money can leave. */

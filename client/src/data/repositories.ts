@@ -32,21 +32,32 @@ import {
   SubscriptionViewSchema,
   UserSettingsViewSchema,
 } from '@/domain/readModels';
+import type { Commands } from '@/ports/commands';
 import type { Repositories } from '@/ports/repositories';
 import type { Repository } from '@/ports/repository';
 
+/** One user's repositories, and the database operations run for them, over the same cache. */
+export type UserData = { repositories: Repositories; commands: Commands };
+
+type UserDataDeps = {
+  userId: string;
+  gateway: TableGateway;
+  cache: CacheInvalidator;
+};
+
+/** Build one user's repositories and commands over a table gateway. */
+export function createUserData(deps: UserDataDeps): UserData {
+  return { repositories: createRepositories(deps), commands: createCommands(deps) };
+}
+
 /**
- * Build the user's repositories over a table gateway.
+ * The user's repositories.
  *
  * The user's joint account (at most one) is read once, when a joint
  * repository first needs it, and shared by them all. A failed read is retried
  * on the next use.
  */
-export function createRepositories(deps: {
-  userId: string;
-  gateway: TableGateway;
-  cache: CacheInvalidator;
-}): Repositories {
+function createRepositories(deps: UserDataDeps): Repositories {
   let jointAccount: Promise<string | null> | undefined;
   const jointAccountId = () => {
     jointAccount ??= deps.gateway.select('joint_accounts', {}).then(
@@ -87,58 +98,8 @@ export function createRepositories(deps: {
     return () => (repo ??= createRepository(spec, context('unowned')));
   }
 
-  async function invalidatePayments(halves: readonly OwnershipType[]) {
-    await deps.cache.invalidate(
-      halves.flatMap((half) =>
-        ['payments' as const, ...PAYMENT_DERIVED].map((source) =>
-          cacheKey(deps.userId, half, source),
-        ),
-      ),
-    );
-  }
-
   return {
     userId: deps.userId,
-
-    async reconcileSubscriptions(ownership) {
-      await translateError('Reconciling subscriptions', () =>
-        deps.gateway.call('reconcile_subscriptions', {
-          p_user_id: deps.userId,
-          p_ownership: ownership,
-        }),
-      );
-      // A personal contribution books an income on the joint side too.
-      await invalidatePayments(ownership === 'personal' ? ['personal', 'joint'] : ['joint']);
-    },
-
-    async initialiseWorkspace(ownership) {
-      await translateError('Setting up your workspace', () =>
-        deps.gateway.call('initialise_workspace', {
-          p_user_id: deps.userId,
-          p_ownership: ownership,
-        }),
-      );
-      await deps.cache.invalidate(
-        (['categories_view', 'user_settings'] as const).map((source) =>
-          cacheKey(deps.userId, ownership, source),
-        ),
-      );
-    },
-
-    async contributeToJoint(contribution) {
-      await translateError('Contributing to the joint account', () =>
-        deps.gateway.call('contribute_to_joint', {
-          p_user_id: deps.userId,
-          p_amount: contribution.amount,
-          p_from_bank_account_id: contribution.fromBankAccountId,
-          p_to_bank_account_id: contribution.toBankAccountId,
-          p_income_source_id: contribution.incomeSourceId,
-          p_payment_date: contribution.paymentDate,
-        }),
-      );
-      await invalidatePayments(['personal', 'joint']);
-    },
-
     bankAccounts: repositoryPerOwnership({
       entity: BankAccountSchema,
       view: BankAccountViewSchema,
@@ -193,5 +154,59 @@ export function createRepositories(deps: {
       readFrom: 'joint_account_members',
       writeTo: 'joint_account_members',
     }),
+  };
+}
+
+/** The user's database operations, each invalidating what it changes. */
+function createCommands(deps: UserDataDeps): Commands {
+  async function invalidatePayments(halves: readonly OwnershipType[]) {
+    await deps.cache.invalidate(
+      halves.flatMap((half) =>
+        ['payments' as const, ...PAYMENT_DERIVED].map((source) =>
+          cacheKey(deps.userId, half, source),
+        ),
+      ),
+    );
+  }
+
+  return {
+    async reconcileSubscriptions(ownership) {
+      await translateError('Reconciling subscriptions', () =>
+        deps.gateway.call('reconcile_subscriptions', {
+          p_user_id: deps.userId,
+          p_ownership: ownership,
+        }),
+      );
+      // A personal contribution books an income on the joint side too.
+      await invalidatePayments(ownership === 'personal' ? ['personal', 'joint'] : ['joint']);
+    },
+
+    async initialiseWorkspace(ownership) {
+      await translateError('Setting up your workspace', () =>
+        deps.gateway.call('initialise_workspace', {
+          p_user_id: deps.userId,
+          p_ownership: ownership,
+        }),
+      );
+      await deps.cache.invalidate(
+        (['categories_view', 'user_settings'] as const).map((source) =>
+          cacheKey(deps.userId, ownership, source),
+        ),
+      );
+    },
+
+    async contributeToJoint(contribution) {
+      await translateError('Contributing to the joint account', () =>
+        deps.gateway.call('contribute_to_joint', {
+          p_user_id: deps.userId,
+          p_amount: contribution.amount,
+          p_from_bank_account_id: contribution.fromBankAccountId,
+          p_to_bank_account_id: contribution.toBankAccountId,
+          p_income_source_id: contribution.incomeSourceId,
+          p_payment_date: contribution.paymentDate,
+        }),
+      );
+      await invalidatePayments(['personal', 'joint']);
+    },
   };
 }

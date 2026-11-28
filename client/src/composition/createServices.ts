@@ -5,18 +5,17 @@ import { createAuthClient } from '@/auth/createAuthClient';
 import { queryCache } from '@/composition/queryCache';
 import { loadConfig } from '@/config';
 import { supabaseGateway } from '@/data/gateway';
-import { createRepositories } from '@/data/repositories';
+import { createUserData, type UserData } from '@/data/repositories';
 import { createSupabase } from '@/data/supabase';
 import { InvalidRowError, NoJointAccountError } from '@/ports/errors';
-import type { Repositories } from '@/ports/repositories';
 
 /** The app's outbound dependencies, built once per page load. */
 export type Services = {
   auth: AuthClient;
   /** Caches every read made by screens. */
   queryClient: QueryClient;
-  /** The signed-in user's repositories: the same object on every call for the same user. */
-  repositories(userId: string): Repositories;
+  /** The signed-in user's repositories and commands: the same objects on every call for the same user. */
+  userData(userId: string): UserData;
 };
 
 /** Retry a failed read unless it would only fail the same way again. */
@@ -37,17 +36,17 @@ export function createServices(): Services {
   const gateway = supabaseGateway(createSupabase(config, () => auth.getIdToken()));
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: shouldRetry } } });
   const cache = queryCache(queryClient);
-  const repositoriesByUser = new Map<string, Repositories>();
+  const dataByUser = new Map<string, UserData>();
   return {
     auth,
     queryClient,
-    repositories(userId) {
-      let repositories = repositoriesByUser.get(userId);
-      if (!repositories) {
-        repositories = createRepositories({ userId, gateway, cache });
-        repositoriesByUser.set(userId, repositories);
+    userData(userId) {
+      let data = dataByUser.get(userId);
+      if (!data) {
+        data = createUserData({ userId, gateway, cache });
+        dataByUser.set(userId, data);
       }
-      return repositories;
+      return data;
     },
   };
 }

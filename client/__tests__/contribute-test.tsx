@@ -7,7 +7,7 @@ import type { Services } from '@/composition/createServices';
 import { queryCache } from '@/composition/queryCache';
 import { ServicesFactoryProvider } from '@/composition/ServicesProvider';
 import { GatewayError, type StoredRow, type TableGateway } from '@/data/gateway';
-import { createRepositories } from '@/data/repositories';
+import { createUserData } from '@/data/repositories';
 import { today } from '@/domain/entities';
 
 const APP_DIR = './src/app';
@@ -87,7 +87,7 @@ function renderAt(initialUrl: string) {
     return {
       auth: SIGNED_IN_AUTH,
       queryClient,
-      repositories: (userId) => createRepositories({ userId, gateway, cache }),
+      userData: (userId) => createUserData({ userId, gateway, cache }),
     };
   };
   return renderRouter(APP_DIR, {
